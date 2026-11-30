@@ -269,3 +269,100 @@ footer .logo{margin-bottom:4px}
 footer{padding-bottom:70px}
 @media(max-width:900px){.fstrip{grid-template-columns:1fr 1fr}}
 @media(max-width:540px){.fstrip{gap:8px}.fs{padding:10px}.ft-b{justify-content:center;text-align:center}}
+
+/* =====================================================================
+   v3 upgrade: Pakistan-wide store, hearts, reviews, richer UI + animations
+   ===================================================================== */
+.logo::after{content:"PAKISTAN"}
+body{background:radial-gradient(1100px 500px at 10% -5%,rgba(248,86,6,.07),transparent 60%),radial-gradient(900px 500px at 100% 20%,rgba(245,194,107,.12),transparent 60%),var(--bg);background-attachment:fixed}
+
+/* header + menu */
+header{padding:12px 22px 4px}
+header input{padding-left:20px;box-shadow:0 2px 10px rgba(0,0,0,.18)}
+header button{position:relative;overflow:hidden}
+.nav a.act{color:var(--gold)}.nav a.act::after{transform:scaleX(1)}
+.cartbtn.wig{animation:wig .6s var(--ease)}
+@keyframes wig{20%{transform:rotate(-8deg) scale(1.1)}40%{transform:rotate(7deg) scale(1.1)}60%{transform:rotate(-4deg)}80%{transform:rotate(3deg)}}
+
+/* hero floating items */
+.fl{position:absolute;z-index:0;font-size:38px;opacity:.22;pointer-events:none;filter:drop-shadow(0 6px 10px rgba(0,0,0,.4));animation:drift 8s ease-in-out infinite}
+.f1{right:9%;top:16%}.f2{right:22%;bottom:12%;animation-delay:-2s;font-size:30px}.f3{right:4%;bottom:20%;animation-delay:-4s;font-size:34px}.f4{right:34%;top:10%;animation-delay:-6s;font-size:28px}
+@keyframes drift{0%,100%{transform:translateY(0) rotate(-6deg)}50%{transform:translateY(-18px) rotate(8deg)}}
+.hero h1 span{display:inline-block}
+.hero-cta .btn{transition:transform .25s,box-shadow .25s}
+.hero-cta .btn:hover{transform:translateY(-3px);box-shadow:0 12px 26px rgba(248,86,6,.4)}
+.hero-cta .btn:first-child{animation:glowbtn 2.8s ease-in-out infinite}
+@keyframes glowbtn{0%,100%{box-shadow:0 0 0 0 rgba(248,86,6,.55)}50%{box-shadow:0 0 0 12px rgba(248,86,6,0)}}
+
+/* product cards: tilt + shine */
+.card{border-radius:20px;transition:transform .25s ease-out,box-shadow .3s}
+.card:hover{transform:perspective(900px) translateY(-6px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg))}
+.card .img{position:relative}
+.card .img::after{content:"";position:absolute;top:0;bottom:0;width:50%;left:-80%;background:linear-gradient(105deg,transparent,rgba(255,255,255,.5),transparent);pointer-events:none;transform:skewX(-12deg)}
+.card:hover .img::after{left:140%;transition:left .8s}
+.eng{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 12px}
+
+/* heart like button */
+.lk{position:relative;display:inline-flex;align-items:center;gap:6px;border:0;background:#f3f4f6;color:#6b7280;border-radius:30px;padding:7px 13px 7px 11px;cursor:pointer;font-weight:700;font-size:13px;transition:background .25s,color .25s,transform .2s}
+.lk:hover{background:#ffe9ec;transform:scale(1.05)}
+.lk .hs{width:20px;height:20px;fill:transparent;stroke:#9aa0a8;stroke-width:2;stroke-linejoin:round;transition:fill .25s,stroke .25s}
+.lk:hover .hs{stroke:#ef233c}
+.lk.on{background:#ffe9ec;color:#e11d48}
+.lk.on .hs{fill:#ef233c;stroke:#ef233c;animation:heartpop .6s var(--ease),beat 2s ease-in-out .7s infinite}
+.lk:active{transform:scale(.92)}
+.lk.big{padding:10px 18px 10px 14px;font-size:15px}.lk.big .hs{width:26px;height:26px}
+@keyframes heartpop{0%{transform:scale(.5)}35%{transform:scale(1.6)}65%{transform:scale(.88)}100%{transform:scale(1)}}
+@keyframes beat{0%,60%,100%{transform:scale(1)}72%{transform:scale(1.14)}84%{transform:scale(1)}}
+.bh{position:absolute;left:18px;top:50%;font-style:normal;font-size:12px;color:#ef233c;pointer-events:none;animation:burst .75s ease-out forwards}
+@keyframes burst{from{opacity:1;transform:translate(0,-50%) scale(1)}to{opacity:0;transform:translate(var(--x),var(--y)) scale(.4)}}
+.rvb{position:relative;overflow:hidden;border:0;background:#f3f4f6;color:#555;border-radius:30px;padding:8px 13px;cursor:pointer;font-weight:700;font-size:13px;transition:.25s}
+.rvb:hover{background:#fff1e6;color:var(--o)}
+.pd-eng{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 6px}
+
+/* reviews */
+.pdmain{overflow:hidden;border-radius:16px}.pdmain img{transition:transform .5s var(--ease)}.pdmain:hover img{transform:scale(1.05)}
+.rev{margin-top:22px;border-top:1px solid #eee;padding-top:16px}
+.rev h4{margin:0 0 12px;font-size:18px}.rev h4 span{color:var(--mut);font-weight:600}
+.rev-l{max-height:340px;overflow-y:auto;padding-right:4px}
+.rvi{animation:revealUp .45s var(--ease) backwards}
+.rv-empty{text-align:center;padding:18px 0}
+.rev-in{margin-top:10px}.rev-in .btn{width:auto;padding:11px 24px;margin-top:4px}
+.blk{background:#fff1f1;border:1px solid #ffc9c9;color:#b42318;padding:12px 14px;border-radius:12px;font-size:14px;line-height:1.5}
+.blkd{color:#b42318;font-weight:700}
+.blkbox{background:#fff6f6;border:1px solid #ffd5d5;border-radius:14px;padding:12px 14px;margin:10px 0}
+
+/* ripple, fly-to-cart, confetti */
+.rip{position:absolute;border-radius:50%;background:rgba(255,255,255,.55);transform:scale(0);animation:ripple .65s linear;pointer-events:none}
+@keyframes ripple{to{transform:scale(2.6);opacity:0}}
+.fly{position:fixed;z-index:200;object-fit:cover;border-radius:14px;pointer-events:none;box-shadow:0 10px 30px rgba(0,0,0,.35);transition:transform .75s cubic-bezier(.55,-.15,.85,.35),opacity .75s}
+.conf{position:fixed;inset:0;pointer-events:none;z-index:150;overflow:hidden}
+.conf i{position:absolute;left:50%;top:42%;width:9px;height:14px;border-radius:2px;background:var(--c);opacity:0;animation:confetti 1.5s ease-out forwards}
+@keyframes confetti{0%{opacity:1;transform:translate(0,0) rotate(0)}100%{opacity:0;transform:translate(var(--x),var(--y)) rotate(var(--r))}}
+
+/* section title + trust cards */
+.sec-t{font-weight:800}
+.tr i{box-shadow:inset 0 0 0 2px rgba(245,194,107,.5)}
+
+/* footer */
+footer{background:radial-gradient(600px 260px at 85% 0,rgba(248,86,6,.22),transparent 70%),radial-gradient(500px 240px at 0 100%,rgba(245,194,107,.12),transparent 70%),linear-gradient(180deg,#0e0e11,#050507)}
+.fc h5{position:relative;padding-bottom:8px}
+.fc h5::after{content:"";position:absolute;left:0;bottom:0;width:26px;height:2px;background:var(--gold);transition:width .4s var(--ease)}
+.fc:hover h5::after{width:54px}
+.fs{transition:transform .3s var(--ease),border-color .3s,background .3s}
+.fs:hover{transform:translateY(-3px);border-color:rgba(245,194,107,.5);background:rgba(255,255,255,.08)}
+.fs i{display:inline-block;animation:floaty 4s ease-in-out infinite}
+.fs:nth-child(2) i{animation-delay:-1s}.fs:nth-child(3) i{animation-delay:-2s}.fs:nth-child(4) i{animation-delay:-3s}
+
+/* mobile bottom navigation */
+.bn{display:none}
+@media(max-width:700px){
+  body{padding-bottom:64px}
+  .bn{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));position:fixed;left:0;right:0;bottom:0;z-index:25;background:rgba(14,14,17,.96);backdrop-filter:blur(14px);border-top:1px solid rgba(245,194,107,.35);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+  .bn a,.bn button{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:0;color:#b9b9c2;font-size:11px;font-weight:600;text-decoration:none;padding:4px 0;cursor:pointer;transition:color .2s}
+  .bn i{font-style:normal;font-size:20px;transition:transform .25s var(--ease)}
+  .bn .act,.bn a:active,.bn button:active{color:var(--gold)}.bn .act i{transform:translateY(-3px) scale(1.15)}
+  .bn .badge{position:absolute;top:0;right:calc(50% - 26px);font-size:10px;padding:1px 6px;margin:0;background:var(--o);color:#fff}
+  .wa{bottom:78px}#toTop{bottom:142px}#toast{bottom:78px}
+  .fl{display:none}
+  .eng{flex-wrap:wrap}.rvb{padding:7px 10px;font-size:12px}
+}

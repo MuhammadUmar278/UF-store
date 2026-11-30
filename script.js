@@ -1,4 +1,4 @@
-/* UF Store Karachi - Fast version: small thumbnails in the list, full photos load only when a product is opened */
+/* UF Store - Fast version: small thumbnails in the list, full photos load only when a product is opened */
 const CFG = {
   firebase: {
     apiKey: "AIzaSyCs6xqlLRfwdcCjiX4gY_3NhdbtZXFLtSI",
@@ -31,6 +31,8 @@ let tt; const toast = t => { const e = $('toast'); e.textContent = t; e.classLis
 let dt; const dq = () => { clearTimeout(dt); dt = setTimeout(() => render(true), 180) };
 
 let products = [], loaded = false, shown = 24, cart = [], me = null, signup = false, adminOrders = [], unsubAdmin = null, unsubV = null, unsubU = null, visits = [], usersL = [];
+let plikes = {}, reviews = {}, revAll = [], blockedMe = false, blockedList = [], unsubB = null, unsubBL = null, revFor = null, lastRev = 0;
+const BLOCK_MSG = 'Your account has been blocked from likes, reviews and orders because of repeated misuse. If this is a mistake, please contact us on WhatsApp.';
 try { cart = JSON.parse(localStorage.getItem('uf_cart') || '[]') } catch {}
 const isAdmin = () => me && me.email === CFG.ADMIN_EMAIL.toLowerCase() && me.emailVerified;
 $('yr').textContent = new Date().getFullYear();
@@ -62,13 +64,7 @@ function readExtras(v, sl, se, price) {
   if (saleEnd && saleEnd <= Date.now()) return {err: 'Sale end time must be in the future. Clear the date or pick a later time.'};
   return {video, sale, saleEnd};
 }
-const DELIVERY_NOT_AVAILABLE_MSG = 'Sorry, delivery is currently available only in Karachi. Please enter Karachi as your city to continue.';
 
-document.addEventListener('input', e => {
-  if (!e.target || e.target.id !== 'cCity') return;
-  const v = e.target.value.trim(), w = $('cityWarn');
-  if (v && !/karachi/i.test(v)) { w.style.display = 'block'; w.textContent = '⚠ ' + DELIVERY_NOT_AVAILABLE_MSG } else w.style.display = 'none';
-});
 
 /* Products */
 db.collection('products').orderBy('created', 'desc').limit(60).onSnapshot(s => {
@@ -82,10 +78,11 @@ db.collection('products').orderBy('created', 'desc').limit(60).onSnapshot(s => {
 function card(p, i) {
   const fi = thumbOf(p), n = imgCount(p), bits = [];
   if (n > 1) bits.push('📷 ' + n); if (p.video || p.vn) bits.push('▶ Video');
-  return `<article class="card rv" style="--d:${(i % 6) * 70}ms">${p.soldOut ? '<span class="sold">Sold Out</span>' : saleOn(p) ? `<span class="off">-${off(p)}%</span>` : ''}${bits.length ? `<span class="pics">${bits.join(' &nbsp; ')}</span>` : ''}
+  return `<article class="card rv" data-pid="${p.id}" style="--d:${(i % 6) * 70}ms">${p.soldOut ? '<span class="sold">Sold Out</span>' : saleOn(p) ? `<span class="off">-${off(p)}%</span>` : ''}${bits.length ? `<span class="pics">${bits.join(' &nbsp; ')}</span>` : ''}
   <div class="img" onclick="openProduct('${p.id}')">${fi ? `<img src="${esc(fi)}" alt="${esc(p.name)}" loading="lazy" decoding="async">` : '🛍️'}</div>
   <div class="in"><h4 onclick="openProduct('${p.id}')">${esc(p.name)}</h4><small>${esc((p.desc || '').slice(0, 70))}${(p.desc || '').length > 70 ? '...' : ''}</small>
   <div class="price">${priceHTML(p)}</div>
+  <div class="eng">${heartBtn(p.id, '')}<button type="button" class="rvb" onclick="openProduct('${p.id}',true)">💬 <span data-rc="${p.id}">0</span> Reviews</button></div>
   <div class="acts"><button class="btn s" onclick="openProduct('${p.id}')">Details</button>
   <button class="btn" ${p.soldOut ? 'disabled' : ''} onclick="addCart('${p.id}')">${p.soldOut ? 'Out of Stock' : '+ Add to Cart'}</button></div></div></article>`;
 }
@@ -102,19 +99,20 @@ function render(reset) {
   $('grid').innerHTML = list.slice(0, shown).map(card).join('') +
     (list.length > shown ? '<button class="btn s more" onclick="shown+=24;render()">Show more</button>' : '') ||
     `<div class="empty"><b>🔍</b>${products.length ? 'No products match your search.' : 'No products yet. Please check back soon!'}</div>`;
-  renderSale(); reveal();
+  renderSale(); reveal(); updAllLikes();
 }
-function updCart() { $('cc').textContent = (loaded ? cartItems() : cart).reduce((a, c) => a + c.qty, 0) }
+function updCart() { const n = (loaded ? cartItems() : cart).reduce((a, c) => a + c.qty, 0); $('cc').textContent = n; $('cc2').textContent = n }
 
 let curP = null, curImg = 0, curImgs = [];
 const photoCache = {};
-async function openProduct(id) {
-  curP = products.find(x => x.id === id); if (!curP) return; curImg = 0;
+async function openProduct(id, goRev) {
+  curP = products.find(x => x.id === id); if (!curP) return; curImg = 0; revFor = null;
   if (curP.imgs && curP.imgs.length) curImgs = curP.imgs;
   else if (photoCache[id]) curImgs = photoCache[id];
   else { curImgs = thumbOf(curP) ? [thumbOf(curP)] : []; }
   if (!curImgs.length && (curP.vn > 0 || vidInfo(curP.video))) curImg = -1;
   showProduct();
+  if (goRev) setTimeout(() => $('pdRev').scrollIntoView({behavior: 'smooth', block: 'start'}), 220);
   if (!(curP.imgs && curP.imgs.length) && !photoCache[id] && imgCount(curP) > 0) {
     try {
       const s = await db.collection('products').doc(id).collection('photos').orderBy('i').get();
@@ -137,6 +135,7 @@ function showProduct() {
   $('pdDesc').textContent = p.desc || 'No description available for this product.';
   $('pdAdd').disabled = !!p.soldOut; $('pdAdd').textContent = p.soldOut ? 'Out of Stock' : 'Add to Cart';
   $('pdWa').href = `https://wa.me/${CFG.WHATSAPP}?text=${encodeURIComponent('Hi, I want to ask about: ' + (p.name || ''))}`;
+  $('pdLike').dataset.lk = p.id; if (revFor !== p.id) { revFor = p.id; renderRev() } updAllLikes();
   op('mProduct');
 }
 
@@ -148,6 +147,10 @@ auth.onAuthStateChanged(u => {
   $('bAdmin').style.display = isAdmin() ? '' : 'none';
   if (unsubAdmin) { unsubAdmin(); unsubAdmin = null }
   if (unsubV) { unsubV(); unsubV = null } if (unsubU) { unsubU(); unsubU = null }
+  if (unsubB) { unsubB(); unsubB = null } if (unsubBL) { unsubBL(); unsubBL = null } blockedMe = false; blockedList = [];
+  if (u) unsubB = db.collection('blocked').doc(u.uid).onSnapshot(d => { blockedMe = d.exists; updAllLikes(); renderRev(); if (blockedMe) toast(BLOCK_MSG) }, () => {});
+  if (isAdmin()) unsubBL = db.collection('blocked').onSnapshot(s => { blockedList = s.docs.map(d => ({id: d.id, ...d.data()})); renderRev(); if (adminTabOn('tU')) listUsers(); if (adminTabOn('tR')) listRevs() }, () => {});
+  updAllLikes(); renderRev();
   trackUser(u); try { renderPosts(); Object.keys(likes).forEach(updLike); Object.keys(openCom).forEach(k => openCom[k] && renderCom(k)) } catch {}
   if (isAdmin()) {
     if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
@@ -202,7 +205,7 @@ const saveCart = () => { try { localStorage.setItem('uf_cart', JSON.stringify(ca
 const cartItems = () => cart.map(c => ({...c, p: products.find(p => p.id === c.id)})).filter(c => c.p && !c.p.soldOut);
 function addCart(id) {
   const p = products.find(x => x.id === id); if (!p || p.soldOut) return;
-  const c = cart.find(c => c.id === id); c ? c.qty++ : cart.push({id, qty: 1}); saveCart(); updCart(); toast('Added to cart ✔');
+  const c = cart.find(c => c.id === id); c ? c.qty++ : cart.push({id, qty: 1}); saveCart(); updCart(); toast('Added to cart ✔'); flyToCart(id);
   const b = $('cc'); b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump');
 }
 function payChg() { const v = $('cPay').value; $('payBox').style.display = v === 'COD' ? 'none' : ''; $('payInfo').textContent = `Please send advance payment via ${v} to ${CFG.PAY_NUMBER} (${CFG.PAY_TITLE}) and enter the Transaction ID below.` }
@@ -210,7 +213,7 @@ function openCart() {
   const items = cartItems(), total = items.reduce((a, c) => a + pr(c.p) * c.qty, 0);
   $('cartL').innerHTML = items.map(c => `<div class="row">${thumbOf(c.p) ? `<img class="ci" src="${esc(thumbOf(c.p))}" alt="">` : ''}<span style="flex:1"><b>${esc(c.p.name)}</b><br><small class="muted">Rs. ${fmt(pr(c.p))} x ${c.qty} = Rs. ${fmt(pr(c.p) * c.qty)}</small></span><span class="qty"><button onclick="chg('${c.id}',-1)">−</button><b>${c.qty}</b><button onclick="chg('${c.id}',1)">+</button></span></div>`).join('') + (items.length ? `<h4 style="margin:12px 0 0">Total: Rs. ${fmt(total)}</h4>` : '<p class="muted" style="text-align:center;padding:30px 0">Your cart is empty.</p>');
   $('co').style.display = items.length ? '' : 'none';
-  try { const s = JSON.parse(localStorage.getItem('uf_ship') || '{}'); if (!$('cPh').value && s.phone) $('cPh').value = s.phone; if (!$('cA').value && s.addr) $('cA').value = s.addr; if (!$('cN').value && s.name) $('cN').value = s.name } catch {}
+  try { const s = JSON.parse(localStorage.getItem('uf_ship') || '{}'); if (!$('cPh').value && s.phone) $('cPh').value = s.phone; if (!$('cA').value && s.addr) $('cA').value = s.addr; if (!$('cCity').value && s.city) $('cCity').value = s.city; if (!$('cN').value && s.name) $('cN').value = s.name } catch {}
   if (me && !$('cN').value) $('cN').value = me.name === me.email ? '' : me.name;
   payChg(); op('mCart');
 }
@@ -218,11 +221,11 @@ function chg(id, d) { const c = cart.find(c => c.id === id); if (!c) return; c.q
 
 async function placeOrder() {
   if (!me) { cl('mCart'); toast('Please login or create an account to place an order.'); return openAuth() }
+  if (blockedMe) return toast(BLOCK_MSG);
   if (!me.emailVerified) { try { await auth.currentUser.sendEmailVerification() } catch {} return toast('Please verify your email first. Verification link has been sent again.') }
   const name = $('cN').value.trim(), phone = $('cPh').value.trim(), city = $('cCity').value.trim(), addr = $('cA').value.trim(), pay = $('cPay').value, tid = $('cTid').value.trim();
   if (!name || !/^(\+92|0)?3\d{9}$/.test(phone.replace(/[\s-]/g, ''))) return toast('Please enter a valid name and phone number (03xx-xxxxxxx).');
-  if (!city || !addr) return toast('Please enter your area and complete address in Karachi.');
-  if (!/karachi/i.test(city)) return toast(DELIVERY_NOT_AVAILABLE_MSG);
+  if (!city || !addr) return toast('Please enter your city and complete delivery address.');
   if (pay !== 'COD' && !tid) return toast('Please enter the Transaction ID.');
   const items = cartItems().map(c => ({name: c.p.name, price: pr(c.p), qty: c.qty}));
   if (!items.length) return toast('Your cart is empty.');
@@ -232,16 +235,16 @@ async function placeOrder() {
   try { await db.collection('orders').doc(oid).set({uid: me.uid, email: me.email, name, phone, city, addr, pay, tid: tid || '', items, total, status: 'New', created: FV.serverTimestamp()}) }
   catch (e) { return toast('Order could not be saved. Please try again.') }
   finally { btn.disabled = false; btn.textContent = 'Place Order' }
-  try { localStorage.setItem('uf_ship', JSON.stringify({name, phone, addr})) } catch {}
+  try { localStorage.setItem('uf_ship', JSON.stringify({name, phone, addr, city})) } catch {}
   const text = items.map(i => `- ${i.name} x ${i.qty} = Rs.${i.price * i.qty}`).join('\n');
   if (CFG.EMAILJS.publicKey) {
     emailjs.send(CFG.EMAILJS.serviceId, CFG.EMAILJS.templateId, {to_email: CFG.NOTIFY_EMAIL, to_name: 'UF Store Admin', from_name: 'UF Store Website', order_id: oid, name, phone, email: me.email, address: `${addr}, ${city}`, items: text, total, payment: pay + (tid ? ' TID: ' + tid : '')})
       .catch(e => console.error('EmailJS failed:', e));
   }
   cart = []; saveCart(); render(); cl('mCart'); $('cA').value = ''; $('cTid').value = '';
-  const msg = `New Order ${oid} - UF Store Karachi\nName: ${name}\nPhone: ${phone}\nAddress: ${addr}, ${city}\n\n${text}\n\nTotal: Rs.${total}\nPayment: ${pay}${tid ? ' (TID ' + tid + ')' : ''}`;
+  const msg = `New Order ${oid} - UF Store\nName: ${name}\nPhone: ${phone}\nAddress: ${addr}, ${city}\n\n${text}\n\nTotal: Rs.${total}\nPayment: ${pay}${tid ? ' (TID ' + tid + ')' : ''}`;
   window.open(`https://wa.me/${CFG.WHATSAPP}?text=${encodeURIComponent(msg)}`, '_blank');
-  toast(`Order ${oid} placed successfully! WhatsApp opened - just press Send.`);
+  toast(`Order ${oid} placed successfully! WhatsApp opened - just press Send.`); confetti();
 }
 async function openMyOrders() {
   op('mMy'); $('myL').innerHTML = '<p class="muted">Loading...</p>';
@@ -256,8 +259,8 @@ async function openMyOrders() {
 function openAdmin() { if (!isAdmin()) return; tab('p'); op('mAdmin') }
 const adminTabOn = id => $('mAdmin').classList.contains('on') && $(id).style.display !== 'none';
 function tab(t) {
-  ['p', 'o', 's', 'u', 'v'].forEach(k => $('t' + k.toUpperCase()).style.display = k === t ? '' : 'none');
-  ({p: listProducts, s: listPosts, o: listOrders, u: listUsers, v: listVisits})[t]();
+  ['p', 'o', 's', 'u', 'v', 'r'].forEach(k => $('t' + k.toUpperCase()).style.display = k === t ? '' : 'none');
+  ({p: listProducts, s: listPosts, o: listOrders, u: listUsers, v: listVisits, r: listRevs})[t]();
 }
 function listProducts() {
   $('pL').innerHTML = products.map(p => `<div class="row"><span>${esc(p.name)} - Rs.${fmt(p.price)} <small>(${imgCount(p)} photos${p.imgs && p.imgs.length ? ', old format' : ''})</small> ${p.soldOut ? '<small>(Sold Out)</small>' : ''}${saleOn(p) ? `<small>(🔥 Sale Rs.${fmt(p.sale)})</small>` : ''}${p.video || p.vn ? '<small>(🎬 video)</small>' : ''}</span><span style="display:flex;gap:6px">
@@ -372,7 +375,7 @@ let saleSig = '', saleKey = '';
 function renderSale() {
   const list = products.filter(p => saleOn(p) && !p.soldOut).sort((a, b) => off(b) - off(a)), sec = $('saleSec');
   saleSig = products.filter(saleOn).map(p => p.id).join();
-  $('navSale').style.display = list.length ? '' : 'none';
+  $('navSale').style.display = $('bnSale').style.display = list.length ? '' : 'none';
   if (!list.length) { sec.style.display = 'none'; saleKey = ''; return }
   sec.style.display = '';
   const key = list.map(p => [p.id, p.sale, p.price, p.name, thumbOf(p).length].join('|')).join('~');
@@ -605,8 +608,8 @@ async function trackUser(u) {
 const dt2 = t => t && t.toDate ? t.toDate().toLocaleString() : '';
 function listUsers() {
   const l = [...usersL].sort((a, b) => ((b.lastLogin || b.created)?.seconds || 0) - ((a.lastLogin || a.created)?.seconds || 0));
-  $('tU').innerHTML = `<h4>👥 Registered Users (${l.length})</h4><p class="muted">Users appear here with email, location and last login. Older users show up after their next login.</p>` +
-    (l.map(u => `<div class="row" style="align-items:flex-start"><span><b>${esc(u.name || 'No name')}</b><br><a href="mailto:${esc(u.email)}">${esc(u.email)}</a><br><small class="muted">📍 ${esc(place(u))}${u.device ? ' &bull; ' + esc(u.device) : ''}<br>Joined: ${dt2(u.created) || '-'} &bull; Last login: ${dt2(u.lastLogin) || '-'}</small></span></div>`).join('') || '<p class="muted">No users yet.</p>');
+  $('tU').innerHTML = `<h4>👥 Registered Users (${l.length})</h4><p class="muted">Users appear here with email, location and last login. Older users show up after their next login.</p>${blockedHTML()}` +
+    (l.map(u => `<div class="row" style="align-items:flex-start"><span><b>${esc(u.name || 'No name')}</b><br><a href="mailto:${esc(u.email)}">${esc(u.email)}</a><br><small class="muted">📍 ${esc(place(u))}${u.device ? ' &bull; ' + esc(u.device) : ''}<br>Joined: ${dt2(u.created) || '-'} &bull; Last login: ${dt2(u.lastLogin) || '-'}</small></span>${userActs(u.id, u.email)}</div>`).join('') || '<p class="muted">No users yet.</p>');
 }
 function listVisits() {
   const today = new Date().setHours(0, 0, 0, 0), cnt = {};
@@ -616,3 +619,151 @@ function listVisits() {
     `<div class="chips">${top.map(([k, n]) => `<span class="chip">📍 ${esc(k)} <b>${n}</b></span>`).join('')}</div>` +
     (visits.map(v => `<div class="row"><span>📍 <b>${esc(place(v))}</b> <small class="muted">&bull; ${esc(v.device || '')}</small><br><small class="muted">${v.email ? '👤 ' + esc(v.email) : 'Guest (not logged in)'}${v.ref ? ' &bull; from ' + esc(v.ref.replace(/^https?:\/\//, '').split('/')[0]) : ''}</small></span><small class="muted" style="text-align:right">${dt2(v.created)}</small></div>`).join('') || '<p class="muted">No visits recorded yet.</p>');
 }
+
+
+/* =====================================================================
+   v3: product likes (heart), reviews, admin block/delete, UI effects
+   ===================================================================== */
+const HEART = '<svg class="hs" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>';
+const heartBtn = (id, cls) => `<button type="button" class="lk ${cls}" data-lk="${id}" aria-pressed="false" aria-label="Like this product" onclick="likeProduct('${id}',this)">${HEART}<span class="n"></span></button>`;
+const reduceMo = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const isBl = id => blockedList.some(b => b.id === id);
+
+/* one listener for all likes and one for all reviews (cheap for a small store) */
+db.collection('plikes').limit(5000).onSnapshot(s => {
+  plikes = {}; s.docs.forEach(d => { const x = d.data(); if (x.pid && x.uid) (plikes[x.pid] = plikes[x.pid] || []).push(x.uid) }); updAllLikes();
+}, e => console.warn('Likes could not be loaded', e));
+db.collection('reviews').orderBy('created', 'desc').limit(1000).onSnapshot(s => {
+  revAll = s.docs.map(d => ({id: d.id, ...d.data({serverTimestamps: 'estimate'})}));
+  reviews = {}; revAll.forEach(r => (reviews[r.pid] = reviews[r.pid] || []).push(r));
+  $('nr').textContent = revAll.length; updAllLikes(); renderRev(); if (adminTabOn('tR')) listRevs();
+}, e => console.warn('Reviews could not be loaded', e));
+
+function updAllLikes() {
+  document.querySelectorAll('[data-lk]').forEach(b => {
+    const id = b.dataset.lk, a = plikes[id] || [], mine = !!(me && a.includes(me.uid));
+    b.classList.toggle('on', mine); b.setAttribute('aria-pressed', mine);
+    const n = b.querySelector('.n'); if (n) n.textContent = a.length || '';
+  });
+  document.querySelectorAll('[data-rc]').forEach(el => { el.textContent = (reviews[el.dataset.rc] || []).length });
+  const c = $('pdRevC'); if (c && curP) { const n = (reviews[curP.id] || []).length; c.textContent = n ? '(' + n + ')' : '' }
+}
+function heartBurst(btn) {
+  if (!btn || reduceMo()) return;
+  for (let i = 0; i < 7; i++) {
+    const h = document.createElement('i'), a = (Math.PI * 2 * i) / 7 + Math.random() * .6, d = 26 + Math.random() * 16;
+    h.className = 'bh'; h.textContent = '❤'; h.style.setProperty('--x', Math.cos(a) * d + 'px'); h.style.setProperty('--y', Math.sin(a) * d - 8 + 'px');
+    btn.appendChild(h); setTimeout(() => h.remove(), 750);
+  }
+}
+async function likeProduct(id, btn) {
+  if (needLogin()) return;
+  if (blockedMe) return toast(BLOCK_MSG);
+  const a = plikes[id] = plikes[id] || [], liked = a.includes(me.uid), ref = db.collection('plikes').doc(id + '_' + me.uid);
+  if (liked) plikes[id] = a.filter(u => u !== me.uid); else { a.push(me.uid); heartBurst(btn) }
+  updAllLikes();
+  try { liked ? await ref.delete() : await ref.set({pid: id, uid: me.uid, created: FV.serverTimestamp()}) }
+  catch (e) {
+    if (liked) (plikes[id] = plikes[id] || []).push(me.uid); else plikes[id] = (plikes[id] || []).filter(u => u !== me.uid);
+    updAllLikes(); toast(e && e.code === 'permission-denied' ? (blockedMe ? BLOCK_MSG : 'Permission denied: publish the Firestore rules (see firestore.rules).') : 'Could not update like.');
+  }
+}
+
+/* Reviews inside the product window */
+function renderRev() {
+  const box = $('pdRevL'), f = $('pdRevF'); if (!box || !curP) return;
+  const id = curP.id, list = reviews[id] || [], adm = isAdmin();
+  $('pdRevN').textContent = list.length ? '(' + list.length + ')' : '';
+  box.innerHTML = list.map(r => {
+    const own = me && r.uid === me.uid, can = adm || own;
+    return `<div class="cm rvi"><span class="cav">${esc((r.name || 'U')[0].toUpperCase())}</span><div class="cb"><div class="cbub"><b>${esc(r.name || 'User')}</b><span>${esc(r.text)}</span></div><small>${timeAgo(r.created)}${can ? ` &bull; <span class="cdel" onclick="delReview('${r.id}')">Delete</span>` : ''}${adm && !own ? (isBl(r.uid) ? ' &bull; <span class="blkd">🚫 Blocked</span>' : ` &bull; <span class="cdel" onclick="blockUser('${r.uid}')">Block user</span>`) : ''}</small></div></div>`;
+  }).join('') || '<p class="muted rv-empty">No reviews yet. Be the first to share your experience!</p>';
+  const fk = (me ? me.uid : '-') + (blockedMe ? 'B' : '') + '|' + id;
+  if (f.dataset.k !== fk) {
+    f.dataset.k = fk;
+    f.innerHTML = !me ? '<button type="button" class="btn s" onclick="openAuth()">Login to write a review</button>'
+      : blockedMe ? `<div class="blk">🚫 ${esc(BLOCK_MSG)}</div>`
+      : '<textarea id="rvT" rows="2" maxlength="500" placeholder="Write your review..."></textarea><button type="button" class="btn" id="rvB" onclick="addReview()">Post review</button>';
+  }
+}
+async function addReview() {
+  if (needLogin()) return;
+  if (blockedMe) return toast(BLOCK_MSG);
+  const t = $('rvT'), text = t.value.trim();
+  if (!text) return toast('Please write your review first.');
+  if (Date.now() - lastRev < 8000) return toast('Please wait a few seconds before posting again.');
+  lastRev = Date.now(); const b = $('rvB'); b.disabled = true;
+  try { await db.collection('reviews').add({pid: curP.id, uid: me.uid, name: shortName(), text: text.slice(0, 500), created: FV.serverTimestamp()}); t.value = ''; toast('Thanks! Your review has been posted ✔') }
+  catch (e) { toast(e && e.code === 'permission-denied' ? (blockedMe ? BLOCK_MSG : 'Permission denied: publish the Firestore rules (see firestore.rules).') : 'Review could not be posted.') }
+  b.disabled = false;
+}
+async function delReview(rid) {
+  if (!confirm('Delete this review?')) return;
+  try { await db.collection('reviews').doc(rid).delete(); toast('Review deleted.') } catch (e) { toast(postErr(e) || 'Could not delete the review.') }
+}
+
+/* Admin: block / unblock users */
+async function blockUser(uid) {
+  if (!isAdmin()) return;
+  if (uid === me.uid) return toast('You cannot block yourself.');
+  const u = usersL.find(x => x.id === uid) || {}, r = revAll.find(x => x.uid === uid) || {}, name = u.name || r.name || '';
+  if (!confirm(`Block ${name || 'this user'}? They will no longer be able to like, review or place orders.`)) return;
+  try { await db.collection('blocked').doc(uid).set({name, email: u.email || '', created: FV.serverTimestamp()}); toast('User blocked 🚫') } catch (e) { toast(postErr(e) || 'Could not block the user.') }
+}
+async function unblockUser(uid) {
+  if (!isAdmin()) return;
+  try { await db.collection('blocked').doc(uid).delete(); toast('User unblocked ✔') } catch (e) { toast(postErr(e) || 'Could not unblock the user.') }
+}
+const userActs = (uid, email) => (email || '').toLowerCase() === CFG.ADMIN_EMAIL.toLowerCase() ? '' : `<span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${isBl(uid) ? `<span class="blkd">🚫 Blocked</span><button class="btn s" style="width:auto" onclick="unblockUser('${uid}')">Unblock</button>` : `<button class="btn r" style="width:auto" onclick="blockUser('${uid}')">🚫 Block</button>`}</span>`;
+function blockedHTML() {
+  if (!blockedList.length) return '';
+  return `<div class="blkbox"><b>🚫 Blocked users (${blockedList.length})</b>${blockedList.map(b => `<div class="row"><span>${esc(b.name || 'User')}${b.email ? ' <small class="muted">' + esc(b.email) + '</small>' : ''}</span><button class="btn s" style="width:auto" onclick="unblockUser('${b.id}')">Unblock</button></div>`).join('')}</div>`;
+}
+function listRevs() {
+  $('nr').textContent = revAll.length;
+  $('tR').innerHTML = `<h4>⭐ All reviews (${revAll.length})</h4><p class="muted">Delete any review, or block a user who keeps misbehaving. Blocked users cannot like, review or order.</p>` +
+    (revAll.map(r => { const p = products.find(x => x.id === r.pid), own = r.uid === me.uid;
+      return `<div class="row" style="align-items:flex-start"><span><b>${esc(r.name || 'User')}</b> <small class="muted">on ${esc(p ? p.name : 'deleted product')} &bull; ${timeAgo(r.created)}</small><br>${esc(r.text)}</span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="btn r" style="width:auto" onclick="delReview('${r.id}')">Delete</button>${own ? '' : isBl(r.uid) ? `<button class="btn s" style="width:auto" onclick="unblockUser('${r.uid}')">Unblock</button>` : `<button class="btn r" style="width:auto" onclick="blockUser('${r.uid}')">🚫 Block</button>`}</span></div>`;
+    }).join('') || '<p class="muted">No reviews yet.</p>');
+}
+
+/* Animations & polish */
+function flyToCart(id) {
+  try {
+    if (reduceMo()) return;
+    const inModal = $('mProduct').classList.contains('on') && curP && curP.id === id;
+    const src = inModal ? $('pdImg') : document.querySelector(`[data-pid="${id}"] .img img`), tgt = document.querySelector('.cartbtn');
+    if (!src || !tgt || !src.src) return;
+    const a = src.getBoundingClientRect(), b = tgt.getBoundingClientRect(); if (!a.width || !b.width) return;
+    const f = document.createElement('img'); f.src = src.src; f.className = 'fly'; f.alt = '';
+    f.style.cssText = `left:${a.left}px;top:${a.top}px;width:${a.width}px;height:${a.height}px`;
+    document.body.appendChild(f);
+    requestAnimationFrame(() => requestAnimationFrame(() => { f.style.transform = `translate(${b.left + b.width / 2 - a.left - a.width / 2}px,${b.top + b.height / 2 - a.top - a.height / 2}px) scale(.06)`; f.style.opacity = '.5' }));
+    setTimeout(() => { f.remove(); tgt.classList.remove('wig'); void tgt.offsetWidth; tgt.classList.add('wig') }, 760);
+  } catch {}
+}
+function confetti() {
+  if (reduceMo()) return;
+  const c = document.createElement('div'), cols = ['#f85606', '#f5c26b', '#25d366', '#ef233c', '#3b82f6', '#fff']; c.className = 'conf';
+  for (let i = 0; i < 44; i++) { const e = document.createElement('i'), a = Math.random() * Math.PI * 2, d = 120 + Math.random() * 260; e.style.setProperty('--x', Math.cos(a) * d + 'px'); e.style.setProperty('--y', Math.sin(a) * d + 160 + 'px'); e.style.setProperty('--r', (Math.random() * 720 - 360) + 'deg'); e.style.setProperty('--c', cols[i % cols.length]); e.style.animationDelay = Math.random() * .15 + 's'; c.appendChild(e) }
+  document.body.appendChild(c); setTimeout(() => c.remove(), 1900);
+}
+document.addEventListener('pointerdown', e => { /* ripple on buttons */
+  const b = e.target.closest && e.target.closest('.btn, .rvb, .bn button'); if (!b || b.disabled) return;
+  const r = b.getBoundingClientRect(), d = Math.max(r.width, r.height), s = document.createElement('span');
+  s.className = 'rip'; s.style.cssText = `width:${d}px;height:${d}px;left:${e.clientX - r.left - d / 2}px;top:${e.clientY - r.top - d / 2}px`;
+  b.appendChild(s); setTimeout(() => s.remove(), 650);
+});
+if (window.matchMedia && matchMedia('(hover:hover) and (pointer:fine)').matches) { /* soft 3D tilt on product cards */
+  const g = $('grid');
+  g.addEventListener('pointermove', e => { const c = e.target.closest('.card'); if (!c || c.classList.contains('sk')) return; const r = c.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5; c.style.setProperty('--ry', (x * 6) + 'deg'); c.style.setProperty('--rx', (-y * 6) + 'deg') });
+  g.addEventListener('pointerout', e => { const c = e.target.closest('.card'); if (c && !c.contains(e.relatedTarget)) { c.style.setProperty('--rx', '0deg'); c.style.setProperty('--ry', '0deg') } });
+}
+function spyNav() { /* highlight the current section in the menu */
+  const y = scrollY + 150; let cur = 'home';
+  [['saleSec', 'sale'], ['products', 'products'], ['contact', 'contact']].forEach(([id, k]) => { const el = $(id); if (el && el.offsetParent !== null && el.getBoundingClientRect().top + scrollY <= y) cur = k });
+  if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4) cur = 'contact';
+  document.querySelectorAll('[data-sec]').forEach(a => a.classList.toggle('act', a.dataset.sec === cur));
+}
+addEventListener('scroll', () => requestAnimationFrame(spyNav), {passive: true}); spyNav();
+updAllLikes();
