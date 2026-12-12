@@ -366,3 +366,19 @@ footer{background:radial-gradient(600px 260px at 85% 0,rgba(248,86,6,.22),transp
   .fl{display:none}
   .eng{flex-wrap:wrap}.rvb{padding:7px 10px;font-size:12px}
 }
+
+/* ---- v4: photo gallery (swipe / arrows / counter) ---- */
+.pdstage{position:relative}
+.pdmain{touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:grab}
+.pdmain:active{cursor:grabbing}
+.pdmain img{-webkit-user-drag:none;user-select:none}
+.gnav{position:absolute;top:50%;transform:translateY(-50%);width:40px;height:40px;border-radius:50%;border:0;background:rgba(14,14,17,.55);color:#fff;font-size:26px;line-height:1;padding:0 0 3px;cursor:pointer;z-index:3;backdrop-filter:blur(4px);display:grid;place-items:center;transition:background .2s,transform .2s}
+.gnav:hover{background:var(--o);transform:translateY(-50%) scale(1.08)}
+.gprev{left:10px}.gnext{right:10px}
+.gcnt{position:absolute;right:10px;top:10px;z-index:3;background:rgba(14,14,17,.7);color:#fff;font-size:12px;font-weight:700;padding:5px 11px;border-radius:20px;pointer-events:none}
+#pdImg.sl-n{animation:slN .35s var(--ease)}#pdImg.sl-p{animation:slP .35s var(--ease)}
+@keyframes slN{from{opacity:.15;transform:translateX(40px)}}
+@keyframes slP{from{opacity:.15;transform:translateX(-40px)}}
+.thumbs{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:thin;padding-bottom:4px}
+.thumbs img,.vth{flex:none}
+@media(max-width:700px){.gnav{width:36px;height:36px}}
