@@ -135,7 +135,7 @@ function showProduct() {
   $('pdDesc').textContent = p.desc || 'No description available for this product.';
   $('pdAdd').disabled = !!p.soldOut; $('pdAdd').textContent = p.soldOut ? 'Out of Stock' : 'Add to Cart';
   $('pdWa').href = `https://wa.me/${CFG.WHATSAPP}?text=${encodeURIComponent('Hi, I want to ask about: ' + (p.name || ''))}`;
-  $('pdLike').dataset.lk = p.id; if (revFor !== p.id) { revFor = p.id; renderRev() } updAllLikes();
+  updGal(); $('pdLike').dataset.lk = p.id; if (revFor !== p.id) { revFor = p.id; renderRev() } updAllLikes();
   op('mProduct');
 }
 
@@ -284,17 +284,25 @@ const toImg = f => new Promise(res => {
   if (typeof f === 'string') return go(f);
   const r = new FileReader(); r.onerror = () => res(null); r.onload = e => go(e.target.result); r.readAsDataURL(f);
 });
-async function shrink(f, max, q) {
+async function shrink(f, max, q) { /* sharp resize: step-down in halves + high quality smoothing, white background for PNGs */
   const im = await toImg(f); if (!im) return null;
-  const s = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas');
-  c.width = Math.round(im.width * s); c.height = Math.round(im.height * s);
-  c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', q);
+  const s = Math.min(1, max / Math.max(im.width, im.height)), w = Math.max(1, Math.round(im.width * s)), h = Math.max(1, Math.round(im.height * s));
+  let src = im, sw = im.width, sh = im.height;
+  while (sw / 2 >= w * 1.2) { const t = document.createElement('canvas'); t.width = Math.round(sw / 2); t.height = Math.round(sh / 2); const x = t.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, t.width, t.height); src = t; sw = t.width; sh = t.height }
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, w, h);
+  return c.toDataURL('image/jpeg', q);
+}
+async function fitImg(f, max, q, lim) { /* keeps the best quality that still fits inside one Firestore document (1 MB) */
+  let m = max, qq = q, out = await shrink(f, m, qq);
+  for (let k = 0; out && out.length > lim && k < 8; k++) { if (qq > .72) qq -= .05; else m = Math.round(m * .88); out = await shrink(f, m, qq) }
+  return out;
 }
 async function savePhotos(id, imgs) {
   const col = db.collection('products').doc(id).collection('photos'), old = await col.get(), ops = [];
   old.docs.forEach(d => ops.push(b => b.delete(d.ref)));
   imgs.forEach((d, i) => ops.push(b => b.set(col.doc(String(i).padStart(3, '0')), {i, d})));
-  for (let i = 0; i < ops.length; i += 12) { const b = db.batch(); ops.slice(i, i + 12).forEach(f => f(b)); await b.commit() }
+  for (let i = 0; i < ops.length; i += 5) { const b = db.batch(); ops.slice(i, i + 5).forEach(f => f(b)); await b.commit() }
   delete photoCache[id];
 }
 async function addProduct() {
@@ -307,7 +315,7 @@ async function addProduct() {
   $('btnAdd').disabled = true; toast('Compressing photos, please wait...');
   try {
     const imgs = await shrinkAll(files);
-    const thumb = imgs.length ? await shrink(imgs[0], 420, .6) : '';
+    const thumb = imgs.length ? await shrink(imgs[0], 560, .74) : '';
     const ref = await db.collection('products').add({name, price, desc, video, sale, saleEnd, thumb: thumb || '', n: imgs.length, soldOut: false, created: FV.serverTimestamp()});
     if (imgs.length) { try { await savePhotos(ref.id, imgs) } catch (e) { await ref.delete().catch(() => {}); throw e } }
     let vmsg = '';
@@ -340,7 +348,7 @@ async function saveEdit() {
   $('btnSaveEdit').disabled = true; toast('Saving changes...');
   try {
     const newImgs = await shrinkAll(files), all = [...editImgs, ...newImgs];
-    const thumb = all.length ? await shrink(all[0], 420, .6) : '';
+    const thumb = all.length ? await shrink(all[0], 560, .74) : '';
     await savePhotos(editId, all);
     const old = (products.find(x => x.id === editId) || {}).vn || 0; let vupd = {};
     if (vf) { const v = await saveVideo(editId, vf); if (old > v.vn) await delVid(editId, old, v.vn); vupd = v }
@@ -359,7 +367,7 @@ async function migrate() {
   toast('Optimizing... please wait'); let ok = 0;
   for (const p of old) {
     try {
-      const thumb = await shrink(p.imgs[0], 420, .6);
+      const thumb = await shrink(p.imgs[0], 560, .74);
       await savePhotos(p.id, p.imgs);
       await db.collection('products').doc(p.id).update({thumb: thumb || '', n: p.imgs.length, imgs: FV.delete(), img: FV.delete()}); ok++;
     } catch (e) { console.error(e) }
@@ -443,7 +451,7 @@ async function loadVid(p) { /* video is fetched only when the customer taps the 
 }
 async function shrinkAll(files) {
   const out = [];
-  for (let i = 0; i < files.length; i++) { if (files.length > 3) toast(`Compressing photos ${i + 1}/${files.length}...`); const r = await shrink(files[i], 900, .7); if (r) out.push(r) }
+  for (let i = 0; i < files.length; i++) { if (files.length > 3) toast(`Compressing photos ${i + 1}/${files.length}...`); const r = await fitImg(files[i], 1400, .86, 850000); if (r) out.push(r) }
   return out;
 }
 const vidCheck = f => f && (!/^video\//.test(f.type) ? 'Please choose a video file.' : f.size > MAXVID ? 'Video is too large (max 40 MB). Trim it or send it through WhatsApp/compress first, or paste a YouTube link instead.' : '');
@@ -548,7 +556,7 @@ async function addPost() {
   const vErr = vidCheck(vf); if (vErr) return toast(vErr);
   $('btnPost').disabled = true; toast('Publishing post...');
   try {
-    const img = f ? await shrink(f, 1200, .75) : '';
+    const img = f ? await fitImg(f, 1400, .84, 850000) : '';
     const ref = await db.collection('posts').add({title, text, video, img: img || '', pinned, created: FV.serverTimestamp()});
     let vmsg = '';
     if (vf) { try { await ref.update(await saveVideo(ref.id, vf)) } catch (e) { console.error(e); await delVid(ref.id, Math.ceil(vf.size * 1.37 / VCH) + 1).catch(() => {}); vmsg = e.code === 'permission-denied' ? ' Video was NOT saved: add the vchunks rule in Firestore.' : ' Video could not be uploaded.' } }
@@ -767,3 +775,31 @@ function spyNav() { /* highlight the current section in the menu */
 }
 addEventListener('scroll', () => requestAnimationFrame(spyNav), {passive: true}); spyNav();
 updAllLikes();
+
+
+/* ===== v4: product photo gallery - swipe, arrows, keyboard, counter ===== */
+const galOrder = () => { const o = curImgs.map((_, i) => i); if (curP && ((curP.video && vidInfo(curP.video)) || curP.vn > 0)) o.push(-1); return o };
+function updGal() {
+  if (!curP) return;
+  const o = galOrder(), total = Math.max(curImgs.length, imgCount(curP)), many = total + (o.includes(-1) ? 1 : 0) > 1;
+  $('pdPrev').style.display = $('pdNext').style.display = $('pdCnt').style.display = many ? '' : 'none';
+  $('pdCnt').textContent = curImg === -1 ? '▶ Video' : (curImg + 1) + ' / ' + total;
+}
+function goImg(d) {
+  if (!curP) return;
+  const o = galOrder();
+  if (o.length < 2) { if (imgCount(curP) > 1) toast('Loading photos...'); return }
+  const k = (o.indexOf(curImg) + d + o.length) % o.length; curImg = o[k]; showProduct();
+  const im = $('pdImg'); im.classList.remove('sl-n', 'sl-p'); void im.offsetWidth; im.classList.add(d > 0 ? 'sl-n' : 'sl-p');
+}
+(() => {
+  const m = document.querySelector('.pdmain'); let x0 = 0, y0 = 0, on = false;
+  m.addEventListener('pointerdown', e => { if (e.target.closest('.playbig')) return; on = true; x0 = e.clientX; y0 = e.clientY });
+  m.addEventListener('pointerup', e => { if (!on) return; on = false; const dx = e.clientX - x0, dy = e.clientY - y0; if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.3) goImg(dx < 0 ? 1 : -1) });
+  m.addEventListener('pointercancel', () => { on = false });
+  m.addEventListener('dragstart', e => e.preventDefault());
+})();
+document.addEventListener('keydown', e => {
+  if (!$('mProduct').classList.contains('on') || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) return;
+  if (e.key === 'ArrowRight') goImg(1); else if (e.key === 'ArrowLeft') goImg(-1);
+});
