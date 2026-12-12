@@ -123,7 +123,7 @@ async function openProduct(id, goRev) {
 }
 function showProduct() {
   const p = curP, imgs = curImgs, vi0 = p.video ? vidInfo(p.video) : null, up = p.vn > 0, vi = up ? (vidCache[p.id] ? {t: 'file', src: vidCache[p.id]} : {t: 'wait'}) : vi0, onVid = !!vi && curImg === -1, pv = $('pdVid');
-  $('pdImg').src = imgs[curImg] || ''; $('pdImg').style.display = (!onVid && imgs.length) ? '' : 'none'; $('pdImg').alt = p.name || '';
+  const tr = $('pdTrack'); tr.style.display = (!onVid && imgs.length) ? '' : 'none'; if (onVid || !imgs.length) tr.dataset.vis = '';
   $('pdPlay').style.display = (vi && !onVid && imgs.length) ? '' : 'none';
   pv.style.display = onVid ? '' : 'none';
   if (onVid) {
@@ -137,6 +137,7 @@ function showProduct() {
   $('pdWa').href = `https://wa.me/${CFG.WHATSAPP}?text=${encodeURIComponent('Hi, I want to ask about: ' + (p.name || ''))}`;
   updGal(); $('pdLike').dataset.lk = p.id; if (revFor !== p.id) { revFor = p.id; renderRev() } updAllLikes();
   op('mProduct');
+  if (!onVid && imgs.length) syncTrack();
 }
 
 /* Auth */
@@ -740,7 +741,7 @@ function flyToCart(id) {
   try {
     if (reduceMo()) return;
     const inModal = $('mProduct').classList.contains('on') && curP && curP.id === id;
-    const src = inModal ? $('pdImg') : document.querySelector(`[data-pid="${id}"] .img img`), tgt = document.querySelector('.cartbtn');
+    const src = inModal ? document.querySelector('#pdTrack img:nth-child(' + (Math.max(curImg, 0) + 1) + ')') : document.querySelector(`[data-pid="${id}"] .img img`), tgt = document.querySelector('.cartbtn');
     if (!src || !tgt || !src.src) return;
     const a = src.getBoundingClientRect(), b = tgt.getBoundingClientRect(); if (!a.width || !b.width) return;
     const f = document.createElement('img'); f.src = src.src; f.className = 'fly'; f.alt = '';
@@ -777,27 +778,49 @@ addEventListener('scroll', () => requestAnimationFrame(spyNav), {passive: true})
 updAllLikes();
 
 
-/* ===== v4: product photo gallery - swipe, arrows, keyboard, counter ===== */
+/* ===== v5: product photo carousel - the photo follows your finger (swipe), mouse drag, arrows, keyboard ===== */
+let galLock = 0, galRaf = 0;
 const galOrder = () => { const o = curImgs.map((_, i) => i); if (curP && ((curP.video && vidInfo(curP.video)) || curP.vn > 0)) o.push(-1); return o };
+function syncTrack() { /* builds the slides once, then only scrolls to the wanted photo */
+  const tr = $('pdTrack'), p = curP, k = p.id + '|' + curImgs.length + '|' + (curImgs[0] || '').length;
+  let fresh = false;
+  if (tr.dataset.k !== k) { tr.dataset.k = k; fresh = true; tr.innerHTML = curImgs.map(im => `<img src="${esc(im)}" alt="${esc(p.name || '')}" draggable="false" decoding="async">`).join('') }
+  const w = tr.clientWidth, idx = Math.max(0, Math.min(curImg, curImgs.length - 1)); if (!w) return;
+  if (Math.round(tr.scrollLeft / w) !== idx) { galLock = Date.now() + 650; tr.scrollTo({left: idx * w, behavior: (fresh || tr.dataset.vis !== '1') ? 'auto' : 'smooth'}) }
+  tr.dataset.vis = '1';
+}
+function markThumb() {
+  document.querySelectorAll('#pdThumbs img').forEach((t, i) => t.classList.toggle('on', i === curImg));
+  const a = document.querySelector('#pdThumbs img.on'); if (a) a.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'smooth'});
+}
 function updGal() {
   if (!curP) return;
   const o = galOrder(), total = Math.max(curImgs.length, imgCount(curP)), many = total + (o.includes(-1) ? 1 : 0) > 1;
   $('pdPrev').style.display = $('pdNext').style.display = $('pdCnt').style.display = many ? '' : 'none';
   $('pdCnt').textContent = curImg === -1 ? '▶ Video' : (curImg + 1) + ' / ' + total;
 }
-function goImg(d) {
+function goImg(d) { /* arrows + keyboard */
   if (!curP) return;
   const o = galOrder();
   if (o.length < 2) { if (imgCount(curP) > 1) toast('Loading photos...'); return }
-  const k = (o.indexOf(curImg) + d + o.length) % o.length; curImg = o[k]; showProduct();
-  const im = $('pdImg'); im.classList.remove('sl-n', 'sl-p'); void im.offsetWidth; im.classList.add(d > 0 ? 'sl-n' : 'sl-p');
+  curImg = o[(o.indexOf(curImg) + d + o.length) % o.length]; showProduct();
 }
 (() => {
-  const m = document.querySelector('.pdmain'); let x0 = 0, y0 = 0, on = false;
-  m.addEventListener('pointerdown', e => { if (e.target.closest('.playbig')) return; on = true; x0 = e.clientX; y0 = e.clientY });
-  m.addEventListener('pointerup', e => { if (!on) return; on = false; const dx = e.clientX - x0, dy = e.clientY - y0; if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.3) goImg(dx < 0 ? 1 : -1) });
-  m.addEventListener('pointercancel', () => { on = false });
-  m.addEventListener('dragstart', e => e.preventDefault());
+  const tr = $('pdTrack'); let down = false, x0 = 0, s0 = 0, moved = 0;
+  tr.addEventListener('scroll', () => { /* finger swipe: update counter + thumbnail when the photo settles */
+    if (Date.now() < galLock || curImg === -1) return;
+    cancelAnimationFrame(galRaf);
+    galRaf = requestAnimationFrame(() => { const i = Math.round(tr.scrollLeft / (tr.clientWidth || 1)); if (i !== curImg && i >= 0 && i < curImgs.length) { curImg = i; markThumb(); updGal() } });
+  }, {passive: true});
+  tr.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') return; down = true; x0 = e.clientX; s0 = tr.scrollLeft; moved = 0; tr.classList.add('drag'); tr.style.scrollSnapType = 'none'; try { tr.setPointerCapture(e.pointerId) } catch {} });
+  tr.addEventListener('pointermove', e => { if (!down) return; moved = e.clientX - x0; tr.scrollLeft = s0 - moved });
+  const end = () => {
+    if (!down) return; down = false; tr.classList.remove('drag');
+    const w = tr.clientWidth || 1; let i = Math.round(s0 / w); if (Math.abs(moved) > 50) i += moved < 0 ? 1 : -1;
+    i = Math.max(0, Math.min(curImgs.length - 1, i)); tr.style.scrollSnapType = ''; curImg = i; galLock = Date.now() + 650;
+    tr.scrollTo({left: i * w, behavior: 'smooth'}); markThumb(); updGal();
+  };
+  tr.addEventListener('pointerup', end); tr.addEventListener('pointercancel', end);
 })();
 document.addEventListener('keydown', e => {
   if (!$('mProduct').classList.contains('on') || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) return;
