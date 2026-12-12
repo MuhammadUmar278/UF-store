@@ -382,3 +382,46 @@ footer{background:radial-gradient(600px 260px at 85% 0,rgba(248,86,6,.22),transp
 .thumbs{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:thin;padding-bottom:4px}
 .thumbs img,.vth{flex:none}
 @media(max-width:700px){.gnav{width:36px;height:36px}}
+
+/* =====================================================================
+   v5: real swipe carousel + UI polish
+   ===================================================================== */
+.pdmain{touch-action:auto;cursor:default}
+.pdg>div{min-width:0}
+.pdtrack{display:flex;width:100%;min-width:0;aspect-ratio:1/1;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;background:#eceef1;border-radius:16px;cursor:grab}
+.pdtrack::-webkit-scrollbar{display:none}
+.pdtrack.drag{cursor:grabbing}
+.pdtrack img{flex:0 0 100%;width:100%;height:100%;object-fit:cover;display:block;scroll-snap-align:center;scroll-snap-stop:always;user-select:none;-webkit-user-drag:none;transform:none!important}
+
+/* search bar with icon */
+header input{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.5-3.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:16px center;background-size:18px;padding-left:44px}
+
+/* product cards */
+.card .in{padding:14px 14px 16px}
+.card h4{font-size:15.5px;font-weight:700}
+.price{font-size:20px}
+.card:hover{box-shadow:0 22px 40px rgba(248,86,6,.16),0 6px 14px rgba(0,0,0,.08)}
+
+/* product window */
+.box.pd{border-radius:26px}
+.box.pd h3{font-size:23px;line-height:1.25;padding-right:30px}
+.pdg .price{font-size:28px;margin:10px 0}
+.pchips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 14px}
+.pchips span{background:#f4f6f8;border:1px solid #e8ebef;border-radius:30px;padding:6px 12px;font-size:12.5px;font-weight:600;color:#333}
+#pdAdd{padding:15px;font-size:16px;border-radius:14px}
+
+/* cart drawer + toast */
+.qty{background:#f4f6f8;border-radius:30px;padding:3px}
+.ci{box-shadow:0 4px 12px rgba(0,0,0,.12)}
+.drawer .box h3{font-size:22px;margin-top:4px}
+#toast{background:rgba(17,17,20,.97);border:1px solid rgba(245,194,107,.4);box-shadow:0 12px 34px rgba(0,0,0,.4)}
+
+@media(max-width:700px){
+  .card small{display:none}
+  .card h4{font-size:14px}
+  .price{font-size:17px;margin:6px 0 8px}
+  .eng{margin-bottom:8px}
+  .box.pd{padding:16px;border-radius:22px}
+  .pdtrack{border-radius:14px}
+  .box.pd #pdAdd{position:sticky;bottom:12px;z-index:6;box-shadow:0 10px 26px rgba(248,86,6,.4)}
+}
