@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <div id="prog"></div>
@@ -27,7 +27,7 @@
 
 <header>
   <span class="logo" onclick="window.scrollTo({top:0,behavior:'smooth'})"><b>UF STORE</b></span>
-  <input id="q" type="text" name="uf_product_search" role="searchbox" inputmode="search" enterkeyhint="search" placeholder="🔍 Search products..." oninput="dq()" autocomplete="off" autocapitalize="off" spellcheck="false" readonly onfocus="this.removeAttribute('readonly')">
+  <input id="q" type="text" name="uf_product_search" role="searchbox" inputmode="search" enterkeyhint="search" placeholder="Search products..." oninput="dq()" autocomplete="off" autocapitalize="off" spellcheck="false" readonly onfocus="this.removeAttribute('readonly')">
   <button id="bOrders" style="display:none" onclick="openMyOrders()">My Orders</button>
   <button id="bAuth" onclick="openAuth()">Login / Sign Up</button>
   <button id="bAdmin" style="display:none" onclick="openAdmin()">Admin Panel<span class="badge" id="nc">0</span></button>
@@ -149,12 +149,12 @@
 <div class="modal" id="mProduct"><div class="box pd">
   <span class="x" onclick="cl('mProduct')">&times;</span>
   <div class="pdg">
-    <div><div class="pdstage"><div class="pdmain"><img id="pdImg" alt=""><button type="button" class="playbig" id="pdPlay" style="display:none" onclick="curImg=-1;showProduct()" aria-label="Play video">▶<span>Watch Video</span></button></div><div class="pdvid" id="pdVid" style="display:none"></div><button type="button" class="gnav gprev" id="pdPrev" aria-label="Previous photo" onclick="goImg(-1)">&#8249;</button><button type="button" class="gnav gnext" id="pdNext" aria-label="Next photo" onclick="goImg(1)">&#8250;</button><span class="gcnt" id="pdCnt"></span></div><div class="thumbs" id="pdThumbs"></div></div>
+    <div><div class="pdstage"><div class="pdmain"><div class="pdtrack" id="pdTrack" aria-label="Product photos"></div><button type="button" class="playbig" id="pdPlay" style="display:none" onclick="curImg=-1;showProduct()" aria-label="Play video">▶<span>Watch Video</span></button></div><div class="pdvid" id="pdVid" style="display:none"></div><button type="button" class="gnav gprev" id="pdPrev" aria-label="Previous photo" onclick="goImg(-1)">&#8249;</button><button type="button" class="gnav gnext" id="pdNext" aria-label="Next photo" onclick="goImg(1)">&#8250;</button><span class="gcnt" id="pdCnt"></span></div><div class="thumbs" id="pdThumbs"></div></div>
     <div>
       <h3 id="pdName" style="margin-top:0"></h3><div class="price" id="pdPrice"></div>
       <div class="pd-eng"><button type="button" class="lk big" id="pdLike" data-lk="" aria-pressed="false" aria-label="Like this product" onclick="likeProduct(curP.id,this)"><svg class="hs" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg><span class="n"></span></button><button type="button" class="rvb" onclick="$('pdRev').scrollIntoView({behavior:'smooth',block:'start'})">💬 Reviews <span id="pdRevC"></span></button></div>
       <p id="pdDesc" style="white-space:pre-wrap;line-height:1.7;margin:12px 0;color:#444"></p>
-      <div class="muted" style="margin-bottom:12px">✔ Cash on Delivery Available<br>✔ Delivery All Over Pakistan</div>
+      <div class="pchips"><span>💵 Cash on Delivery</span><span>🚚 All over Pakistan</span><span>✅ 100% Original</span></div>
       <button class="btn" id="pdAdd" onclick="addCart(curP.id);cl('mProduct')">Add to Cart</button>
       <a class="btn s" id="pdWa" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none;margin-top:8px">💬 Ask on WhatsApp</a>
     </div>
@@ -256,6 +256,6 @@
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
-<script defer src="script.js?v=4"></script>
+<script defer src="script.js?v=5"></script>
 </body>
 </html>
