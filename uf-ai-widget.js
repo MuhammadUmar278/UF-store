@@ -10,8 +10,9 @@
   document.body.appendChild(root);
   const panel = root.querySelector('#ufai-panel'), launch = root.querySelector('#ufai-launch'), body = root.querySelector('#ufai-body'), input = root.querySelector('#ufai-input'), tip = launch.querySelector('span');
   setTimeout(() => tip.classList.add('hide'), 7000);
-  const open = () => { panel.classList.add('open'); launch.style.display = 'none'; input.focus() };
-  const close = () => { panel.classList.remove('open'); launch.style.display = 'grid' };
+  const open = () => { panel.classList.add('open'); launch.style.display = 'none'; input.focus(); if (window.ufHistPush) window.ufHistPush() };
+  const close = () => { panel.classList.remove('open'); launch.style.display = 'grid'; if (window.ufHistRelease) window.ufHistRelease() };
+  window.ufChatClose = () => { if (panel.classList.contains('open')) close() };
   launch.onclick = open; root.querySelector('#ufai-close').onclick = close;
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && panel.classList.contains('open')) close() });
 
