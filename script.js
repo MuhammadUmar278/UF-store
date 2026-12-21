@@ -12,7 +12,10 @@ const CFG = {
   WHATSAPP: "923360896919",
   PAY_NUMBER: "03360896919",
   PAY_TITLE: "UF Store",
-  EMAILJS: { publicKey: "dekLOVGTjCsH3wpJC", serviceId: "service_yq924f6", templateId: "template_52wptzx" },
+  EMAILJS: { publicKey: "dekLOVGTjCsH3wpJC", serviceId: "service_yq924f6", templateId: "template_52wptzx",
+    /* Email CODE verification: paste the Template ID of your "verification code" EmailJS template here.
+       Leave it empty to keep using the Firebase verification LINK. */
+    verifyTemplateId: "template_zxg0lcs" },
   NOTIFY_EMAIL: "umerfaisal278@gmail.com",
   /* Checkout & policies - edit these 3 lines to match your store:
      DELIVERY_FEE: null = "confirmed on WhatsApp", 0 = free delivery, 250 = Rs. 250 flat fee
@@ -53,10 +56,11 @@ let tt; const toast = t => { const e = $('toast'); e.textContent = t; e.classLis
 let dt; const dq = () => { clearTimeout(dt); dt = setTimeout(() => render(true), 180) };
 
 let products = [], loaded = false, shown = 24, cart = [], me = null, signup = false, adminOrders = [], unsubAdmin = null, unsubV = null, unsubU = null, visits = [], usersL = [];
-let plikes = {}, reviews = {}, revAll = [], blockedMe = false, blockedList = [], unsubB = null, unsubBL = null, revFor = null, lastRev = 0, rvRate = 0, curCat = '';
+let plikes = {}, reviews = {}, revAll = [], blockedMe = false, blockedList = [], unsubB = null, unsubBL = null, revFor = null, lastRev = 0, rvRate = 0, curCat = '', vOK = false, unsubUD = null;
 const BLOCK_MSG = 'Your account has been blocked from likes, reviews and orders because of repeated misuse. If this is a mistake, please contact us on WhatsApp.';
 try { cart = JSON.parse(localStorage.getItem('uf_cart') || '[]') } catch {}
 const isAdmin = () => me && me.email === CFG.ADMIN_EMAIL.toLowerCase() && me.emailVerified;
+const isVerified = () => !!me && (me.emailVerified || vOK); /* verified by Firebase link OR by the emailed code */
 $('yr').textContent = new Date().getFullYear();
 const thumbOf = p => p.thumb || (p.imgs && p.imgs[0]) || p.img || '';
 const imgCount = p => p.n ?? ((p.imgs && p.imgs.length) || (p.img ? 1 : 0));
@@ -177,6 +181,8 @@ auth.onAuthStateChanged(u => {
   if (unsubB) { unsubB(); unsubB = null } if (unsubBL) { unsubBL(); unsubBL = null } blockedMe = false; blockedList = [];
   if (u) unsubB = db.collection('blocked').doc(u.uid).onSnapshot(d => { blockedMe = d.exists; updAllLikes(); renderRev(); if (blockedMe) toast(BLOCK_MSG) }, () => {});
   if (isAdmin()) unsubBL = db.collection('blocked').onSnapshot(s => { blockedList = s.docs.map(d => ({id: d.id, ...d.data()})); renderRev(); if (adminTabOn('tU')) listUsers(); if (adminTabOn('tR')) listRevs() }, () => {});
+  if (unsubUD) { unsubUD(); unsubUD = null } vOK = false;
+  if (u) unsubUD = db.collection('users').doc(u.uid).onSnapshot(d => { vOK = !!(d.exists && d.data().verifiedEmail === (u.email || '').toLowerCase()) }, () => {});
   updAllLikes(); renderRev();
   trackUser(u); try { renderPosts(); Object.keys(likes).forEach(updLike); Object.keys(openCom).forEach(k => openCom[k] && renderCom(k)) } catch {}
   if (isAdmin()) {
@@ -207,12 +213,15 @@ async function doAuth() {
       const c = await auth.createUserWithEmailAndPassword(email, pass);
       await c.user.updateProfile({displayName: name});
       try { await db.collection('users').doc(c.user.uid).set({name, email: email.toLowerCase(), created: FV.serverTimestamp()}) } catch (e) { console.warn(e) }
+      if (codeMode()) { await sendCode(); cl('mAuth'); openVerify(); return }
       try { await c.user.sendEmailVerification() } catch {}
       toast('Account created! A verification link has been sent to your email. Please check Inbox and Spam.');
     } else {
       const c = await auth.signInWithEmailAndPassword(email, pass);
-      if (!c.user.emailVerified) { try { await c.user.sendEmailVerification() } catch {} toast('Email is not verified. Verification link sent again. Please check Inbox and Spam.') }
-      else toast('Welcome back!');
+      if (!c.user.emailVerified && !(await codeVerifiedDoc(c.user))) {
+        if (codeMode()) { await sendCode(); cl('mAuth'); openVerify(); return }
+        try { await c.user.sendEmailVerification() } catch {} toast('Email is not verified. Verification link sent again. Please check Inbox and Spam.')
+      } else toast('Welcome back!');
     }
     cl('mAuth');
   } catch (e) { toast(errMsg(e.code)) }
@@ -220,7 +229,12 @@ async function doAuth() {
 async function resendVerify() {
   const email = $('aE').value.trim(), pass = $('aP').value;
   if (!email || !pass) return toast('Please enter your email and password first.');
-  try { const c = await auth.signInWithEmailAndPassword(email, pass); await c.user.sendEmailVerification(); toast('Verification link sent again. Please check Inbox and Spam.') } catch (e) { toast(errMsg(e.code)) }
+  try {
+    const c = await auth.signInWithEmailAndPassword(email, pass);
+    if (c.user.emailVerified || await codeVerifiedDoc(c.user)) return toast('Your email is already verified ✔');
+    if (codeMode()) { await sendCode(true); cl('mAuth'); openVerify(); return }
+    await c.user.sendEmailVerification(); toast('Verification link sent again. Please check Inbox and Spam.')
+  } catch (e) { toast(errMsg(e.code)) }
 }
 async function resetPass() {
   const email = $('aE').value.trim(); if (!email) return toast('Please enter your email first.');
@@ -249,7 +263,10 @@ function chg(id, d) { const c = cart.find(c => c.id === id); if (!c) return; c.q
 async function placeOrder() {
   if (!me) { cl('mCart'); toast('Please login or create an account to place an order.'); return openAuth() }
   if (blockedMe) return toast(BLOCK_MSG);
-  if (!me.emailVerified) { try { await auth.currentUser.sendEmailVerification() } catch {} return toast('Please verify your email first. Verification link has been sent again.') }
+  if (!isVerified()) {
+    if (codeMode()) { await sendCode(); openVerify(); return toast('Please verify your email with the 6-digit code we sent you.') }
+    try { await auth.currentUser.sendEmailVerification() } catch {} return toast('Please verify your email first. Verification link has been sent again.')
+  }
   const name = $('cN').value.trim(), phone = $('cPh').value.trim(), city = $('cCity').value.trim(), addr = $('cA').value.trim(), pay = $('cPay').value, tid = $('cTid').value.trim();
   if (!name || !/^(\+92|0)?3\d{9}$/.test(phone.replace(/[\s-]/g, ''))) return toast('Please enter a valid name and phone number (03xx-xxxxxxx).');
   if (!city || !addr) return toast('Please enter your city and complete delivery address.');
@@ -317,26 +334,45 @@ const toImg = f => new Promise(res => {
   if (typeof f === 'string') return go(f);
   const r = new FileReader(); r.onerror = () => res(null); r.onload = e => go(e.target.result); r.readAsDataURL(f);
 });
-async function shrink(f, max, q) { /* sharp resize: step-down in halves + high quality smoothing, white background for PNGs */
-  const im = await toImg(f); if (!im) return null;
-  const s = Math.min(1, max / Math.max(im.width, im.height)), w = Math.max(1, Math.round(im.width * s)), h = Math.max(1, Math.round(im.height * s));
+function shrinkIm(im, max, q) { /* sharp resize: step-down in halves + high quality smoothing, white background for PNGs */
+  const sc = Math.min(1, max / Math.max(im.width, im.height)), w = Math.max(1, Math.round(im.width * sc)), h = Math.max(1, Math.round(im.height * sc));
   let src = im, sw = im.width, sh = im.height;
   while (sw / 2 >= w * 1.2) { const t = document.createElement('canvas'); t.width = Math.round(sw / 2); t.height = Math.round(sh / 2); const x = t.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, t.width, t.height); src = t; sw = t.width; sh = t.height }
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, w, h);
   return c.toDataURL('image/jpeg', q);
 }
-async function fitImg(f, max, q, lim) { /* keeps the best quality that still fits inside one Firestore document (1 MB) */
-  let m = max, qq = q, out = await shrink(f, m, qq);
-  for (let k = 0; out && out.length > lim && k < 8; k++) { if (qq > .72) qq -= .05; else m = Math.round(m * .88); out = await shrink(f, m, qq) }
+async function shrink(f, max, q) { const im = await toImg(f); return im ? shrinkIm(im, max, q) : null }
+async function fitImg(f, max, q, lim) { /* decodes the photo once, keeps the best quality that stays under the size limit */
+  const im = await toImg(f); if (!im) return null;
+  let m = max, qq = q, out = shrinkIm(im, m, qq);
+  for (let k = 0; k < 8 && out.length > lim; k++) { if (qq > .7) qq -= .05; else m = Math.round(m * .88); out = shrinkIm(im, m, qq) }
   return out;
 }
-async function savePhotos(id, imgs) {
-  const col = db.collection('products').doc(id).collection('photos'), old = await col.get(), ops = [];
-  old.docs.forEach(d => ops.push(b => b.delete(d.ref)));
-  imgs.forEach((d, i) => ops.push(b => b.set(col.doc(String(i).padStart(3, '0')), {i, d})));
-  for (let i = 0; i < ops.length; i += 5) { const b = db.batch(); ops.slice(i, i + 5).forEach(f => f(b)); await b.commit() }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function withRetry(fn, tries = 3, ms = 45000) { /* retries slow or failed network writes instead of failing at once */
+  let last;
+  for (let k = 0; k < tries; k++) {
+    try { return await Promise.race([fn(), new Promise((_, no) => setTimeout(() => no(Object.assign(new Error('Connection timed out'), {code: 'timeout'})), ms))]) }
+    catch (e) { last = e; if (e && e.code === 'permission-denied') throw e; await sleep(900 * (k + 1)) }
+  }
+  throw last;
+}
+async function savePhotos(id, imgs, onProg) { /* returns how many photos were saved */
+  const col = db.collection('products').doc(id).collection('photos');
+  let old = []; try { old = (await withRetry(() => col.get(), 2, 20000)).docs } catch (e) { if (e && e.code === 'permission-denied') throw e }
+  let done = 0, saved = 0, next = 0;
+  const worker = async () => {
+    while (next < imgs.length) {
+      const i = next++;
+      try { await withRetry(() => col.doc(String(i).padStart(3, '0')).set({i, d: imgs[i]})); saved++ } catch (e) { if (e && e.code === 'permission-denied') throw e }
+      done++; if (onProg) onProg(done, imgs.length);
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  old.filter(d => +d.id >= imgs.length).forEach(d => d.ref.delete().catch(() => {})); /* leftovers of removed photos */
   delete photoCache[id];
+  return saved;
 }
 async function addProduct() {
   const name = $('pN').value.trim(), price = +$('pPr').value, desc = $('pD').value.trim(), files = [...$('pI').files], vf = $('pVf').files[0];
@@ -349,15 +385,22 @@ async function addProduct() {
   try {
     const imgs = await shrinkAll(files);
     const thumb = imgs.length ? await shrink(imgs[0], 560, .74) : '';
-    const ref = await db.collection('products').add({name, price, desc, video, sale, saleEnd, thumb: thumb || '', n: imgs.length, cat: $('pC').value || 'Other', soldOut: false, created: FV.serverTimestamp()});
-    if (imgs.length) { try { await savePhotos(ref.id, imgs) } catch (e) { await ref.delete().catch(() => {}); throw e } }
+    const ref = db.collection('products').doc(); /* fixed id, so a retry can never create a duplicate product */
+    await withRetry(() => ref.set({name, price, desc, video, sale, saleEnd, thumb: thumb || '', n: imgs.length, cat: $('pC').value || 'Other', soldOut: false, created: FV.serverTimestamp()}), 3, 30000);
+    let saved = imgs.length, pmsg = '';
+    if (imgs.length) {
+      saved = await savePhotos(ref.id, imgs, (d, t) => toast(`Uploading photos ${d}/${t}...`));
+      if (saved === 0) { await ref.delete().catch(() => {}); throw Object.assign(new Error('Photos could not be uploaded. Please check your internet and try again.'), {code: 'photos'}) }
+      if (saved < imgs.length) { await ref.update({n: saved}).catch(() => {}); pmsg = ` Only ${saved} of ${imgs.length} photos uploaded - open Edit to add the rest.` }
+    }
     let vmsg = '';
     if (vf) { try { await ref.update(await saveVideo(ref.id, vf)) } catch (e) { console.error(e); await delVid(ref.id, Math.ceil(vf.size * 1.37 / VCH) + 1).catch(() => {}); vmsg = e.code === 'permission-denied' ? ' Video was NOT saved: add the vchunks rule in Firestore.' : ' Video could not be uploaded.' } }
-    ['pN', 'pPr', 'pD', 'pI', 'pV', 'pSl', 'pSe', 'pVf'].forEach(i => $(i).value = ''); toast(`Product added successfully (${imgs.length} photos${vf && !vmsg ? ' + video' : ''}).${vmsg}`);
-  } catch (e) { toast(permMsg(e) || 'Product could not be added: ' + (e.code || e.message)) }
+    ['pN', 'pPr', 'pD', 'pI', 'pV', 'pSl', 'pSe', 'pVf'].forEach(i => $(i).value = ''); toast(`Product added successfully (${saved} photos${vf && !vmsg ? ' + video' : ''}).${pmsg}${vmsg}`);
+  } catch (e) { toast(permMsg(e) || (e.code === 'timeout' ? 'Internet is too slow right now (connection timed out). Please try again.' : 'Product could not be added: ' + (e.message || e.code))) }
   $('btnAdd').disabled = false;
 }
-let editId = null, editImgs = [];
+let editId = null, editImgs = [], editSig = '';
+const sigOf = a => a.length + ':' + a.map(x => x.length).join(',');
 async function editProduct(id) {
   const p = products.find(x => x.id === id); if (!p) return;
   editId = id; editImgs = []; $('eC').value = catOf(p); $('eN').value = p.name || ''; $('ePr').value = p.price || ''; $('eD').value = p.desc || ''; $('eI').value = ''; const live = p.sale && (!p.saleEnd || p.saleEnd > Date.now()); $('eV').value = p.video || ''; $('eVf').value = ''; $('eVdel').checked = false; $('eSl').value = live ? p.sale : ''; $('eSe').value = live ? toLocalInput(p.saleEnd) : '';
@@ -368,6 +411,7 @@ async function editProduct(id) {
   if (editId === id) renderEditThumbs();
 }
 function renderEditThumbs() {
+  editSig = sigOf(editImgs);
   $('eThumbs').innerHTML = editImgs.map((im, i) => `<div style="position:relative"><img src="${esc(im)}" alt="" style="width:70px;height:70px;object-fit:cover;border-radius:10px"><span onclick="editImgs.splice(${i},1);renderEditThumbs()" style="position:absolute;top:-6px;right:-6px;background:#c00;color:#fff;border-radius:50%;width:20px;height:20px;text-align:center;cursor:pointer;font-size:13px">x</span></div>`).join('') || '<p class="muted">No photos yet.</p>';
 }
 async function saveEdit() {
@@ -381,15 +425,19 @@ async function saveEdit() {
   $('btnSaveEdit').disabled = true; toast('Saving changes...');
   try {
     const newImgs = await shrinkAll(files), all = [...editImgs, ...newImgs];
-    const thumb = all.length ? await shrink(all[0], 560, .74) : '';
-    await savePhotos(editId, all);
+    const changed = newImgs.length > 0 || sigOf(editImgs) !== editSig; /* skip the heavy photo upload when only text/price changed */
+    const thumb = changed && all.length ? await shrink(all[0], 560, .74) : '';
+    if (changed) {
+      const saved = await savePhotos(editId, all, (d, t) => toast(`Uploading photos ${d}/${t}...`));
+      if (saved < all.length) throw Object.assign(new Error(`Only ${saved} of ${all.length} photos uploaded. Nothing else was changed - please check your internet and try again.`), {code: 'photos'});
+    }
     const old = (products.find(x => x.id === editId) || {}).vn || 0; let vupd = {};
     if (vf) { const v = await saveVideo(editId, vf); if (old > v.vn) await delVid(editId, old, v.vn); vupd = v }
     else if ($('eVdel').checked && old) { await delVid(editId, old); vupd = {vn: 0, vt: ''} }
     delete vidCache[editId];
-    await db.collection('products').doc(editId).update({name, price, desc, video, sale, saleEnd, thumb: thumb || '', cat: $('eC').value || 'Other', n: all.length, imgs: FV.delete(), img: FV.delete(), ...vupd});
+    await db.collection('products').doc(editId).update({name, price, desc, video, sale, saleEnd, ...(changed ? {thumb: thumb || '', n: all.length, imgs: FV.delete(), img: FV.delete()} : {}), cat: $('eC').value || 'Other', ...vupd});
     toast('Product updated successfully.'); cl('mEdit');
-  } catch (e) { toast(permMsg(e) || 'Update failed: ' + (e.code || e.message)) }
+  } catch (e) { toast(permMsg(e) || (e.code === 'timeout' ? 'Internet is too slow right now (connection timed out). Please try again.' : 'Update failed: ' + (e.message || e.code))) }
   $('btnSaveEdit').disabled = false;
 }
 /* One-time: move heavy photos of old products out of the main product document so the store loads fast */
@@ -401,7 +449,7 @@ async function migrate() {
   for (const p of old) {
     try {
       const thumb = await shrink(p.imgs[0], 560, .74);
-      await savePhotos(p.id, p.imgs);
+      if (await savePhotos(p.id, p.imgs) < p.imgs.length) throw new Error('some photos not saved');
       await db.collection('products').doc(p.id).update({thumb: thumb || '', n: p.imgs.length, imgs: FV.delete(), img: FV.delete()}); ok++;
     } catch (e) { console.error(e) }
   }
@@ -448,9 +496,8 @@ const readB64 = f => new Promise((res, rej) => { const r = new FileReader(); r.o
 async function saveVideo(id, f) {
   const b64 = await readB64(f), n = Math.ceil(b64.length / VCH);
   for (let i = 0; i < n; i += 6) {
-    const b = db.batch();
-    for (let j = i; j < Math.min(n, i + 6); j++) b.set(db.collection('vchunks').doc(vcId(id, j)), {pid: id, i: j, d: b64.slice(j * VCH, (j + 1) * VCH)});
-    await b.commit(); toast(`Uploading video... ${Math.min(100, Math.round((i + 6) / n * 100))}%`);
+    await withRetry(() => { const b = db.batch(); for (let j = i; j < Math.min(n, i + 6); j++) b.set(db.collection('vchunks').doc(vcId(id, j)), {pid: id, i: j, d: b64.slice(j * VCH, (j + 1) * VCH)}); return b.commit() }, 3, 90000);
+    toast(`Uploading video... ${Math.min(100, Math.round((i + 6) / n * 100))}%`);
   }
   return {vn: n, vt: f.type || 'video/mp4'};
 }
@@ -484,7 +531,7 @@ async function loadVid(p) { /* video is fetched only when the customer taps the 
 }
 async function shrinkAll(files) {
   const out = [];
-  for (let i = 0; i < files.length; i++) { if (files.length > 3) toast(`Compressing photos ${i + 1}/${files.length}...`); const r = await fitImg(files[i], 1400, .86, 850000); if (r) out.push(r) }
+  for (let i = 0; i < files.length; i++) { if (files.length > 3) toast(`Compressing photos ${i + 1}/${files.length}...`); const r = await fitImg(files[i], 1200, .82, 420000); if (r) out.push(r) }
   return out;
 }
 const vidCheck = f => f && (!/^video\//.test(f.type) ? 'Please choose a video file.' : f.size > MAXVID ? 'Video is too large (max 40 MB). Trim it or send it through WhatsApp/compress first, or paste a YouTube link instead.' : '');
@@ -589,7 +636,7 @@ async function addPost() {
   const vErr = vidCheck(vf); if (vErr) return toast(vErr);
   $('btnPost').disabled = true; toast('Publishing post...');
   try {
-    const img = f ? await fitImg(f, 1400, .84, 850000) : '';
+    const img = f ? await fitImg(f, 1200, .82, 500000) : '';
     const ref = await db.collection('posts').add({title, text, video, img: img || '', pinned, created: FV.serverTimestamp()});
     let vmsg = '';
     if (vf) { try { await ref.update(await saveVideo(ref.id, vf)) } catch (e) { console.error(e); await delVid(ref.id, Math.ceil(vf.size * 1.37 / VCH) + 1).catch(() => {}); vmsg = e.code === 'permission-denied' ? ' Video was NOT saved: add the vchunks rule in Firestore.' : ' Video could not be uploaded.' } }
@@ -994,7 +1041,7 @@ async function addBanner() {
   if (bannersL.length >= 8) return toast('Maximum 8 banners. Delete one first.');
   const b = $('bnAdd'); b.disabled = true; toast('Processing banner...');
   try {
-    const img = await fitImg(f, 1200, .84, 850000); if (!img) throw new Error('bad image');
+    const img = await fitImg(f, 1200, .82, 500000); if (!img) throw new Error('bad image');
     await db.collection('banners').add({img, title: $('bnX').value.trim().slice(0, 60), pid: $('bnP').value, created: FV.serverTimestamp()});
     toast('Banner added ✔');
   } catch (e) { toast(e && e.code === 'permission-denied' ? 'Permission denied: publish the new Firestore rules (banners).' : 'Banner could not be added.') }
@@ -1063,3 +1110,49 @@ async function autoLocate() {
 }
 ['cCity', 'cA'].forEach(id => $(id).addEventListener('input', () => { locDirty = true; locGeo = null; $('locNote').textContent = '' }));
 { const _openCart = openCart; openCart = function () { _openCart.apply(this, arguments); if (cart.length) autoLocate() } }
+
+
+/* =====================================================================
+   v10: email verification by 6-digit CODE (sent with EmailJS)
+   ===================================================================== */
+const codeMode = () => !!(CFG.EMAILJS.verifyTemplateId && CFG.EMAILJS.publicKey);
+async function sha(t) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('') }
+async function codeVerifiedDoc(u) { try { const d = await db.collection('users').doc(u.uid).get(); return !!(d.exists && d.data().verifiedEmail === (u.email || '').toLowerCase()) } catch (e) { return false } }
+async function sendCode(resend) {
+  const u = auth.currentUser; if (!u) return false;
+  const last = +localStorage.getItem('uf_vcsent') || 0;
+  if (Date.now() - last < 45000) { if (resend) toast('Please wait a few seconds before asking for another code.'); return !resend } /* code was just sent */
+  const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 900000 + 100000), salt = u.uid + ':' + Date.now(), em = (u.email || '').toLowerCase();
+  try {
+    await emailjs.send(CFG.EMAILJS.serviceId, CFG.EMAILJS.verifyTemplateId, {to_email: em, to_name: u.displayName || 'Customer', code, from_name: 'UF Store', expires: '10 minutes'});
+    localStorage.setItem('uf_vc', JSON.stringify({h: await sha(salt + code), s: salt, exp: Date.now() + 600000, e: em, tries: 0}));
+    localStorage.setItem('uf_vcsent', String(Date.now()));
+    if (resend) toast('A new code has been sent to your email ✔');
+    return true;
+  } catch (e) { /* code email failed (e.g. wrong template ID): fall back to the Firebase link so the customer is never stuck */
+    console.warn(e);
+    try { await u.sendEmailVerification(); toast('We could not send the code, so we sent a verification link to your email instead. Please check Inbox and Spam.') } catch (e2) { toast('The code could not be sent. Please check the email address and try again.') }
+    return false
+  }
+}
+function openVerify() {
+  const u = auth.currentUser; if (!u) return;
+  $('vTxt').textContent = 'We sent a 6-digit code to ' + u.email + '. Enter it below to verify your email.';
+  $('vCode').value = ''; op('mVerify'); setTimeout(() => $('vCode').focus(), 150);
+}
+const resendCode = () => sendCode(true);
+async function checkCode() {
+  const u = auth.currentUser; if (!u) return;
+  const v = ($('vCode').value || '').replace(/\D/g, ''); if (v.length !== 6) return toast('Please enter the 6-digit code.');
+  let st = null; try { st = JSON.parse(localStorage.getItem('uf_vc') || 'null') } catch (e) {}
+  if (!st || st.e !== (u.email || '').toLowerCase()) return toast('Please tap "Resend code" to get a new code.');
+  if (Date.now() > st.exp) return toast('This code has expired. Please tap "Resend code".');
+  if (st.tries >= 5) return toast('Too many wrong attempts. Please tap "Resend code".');
+  if ((await sha(st.s + v)) !== st.h) { st.tries++; localStorage.setItem('uf_vc', JSON.stringify(st)); return toast('Wrong code. Please check and try again.') }
+  const b = $('vBtn'); b.disabled = true;
+  try {
+    await db.collection('users').doc(u.uid).set({verifiedEmail: (u.email || '').toLowerCase(), verifiedAt: FV.serverTimestamp()}, {merge: true});
+    localStorage.removeItem('uf_vc'); vOK = true; cl('mVerify'); toast('Email verified ✔ You can now place orders.');
+  } catch (e) { toast(e && e.code === 'permission-denied' ? 'Permission denied: publish the updated Firestore rules.' : 'Verification could not be saved. Please try again.') }
+  b.disabled = false;
+}
