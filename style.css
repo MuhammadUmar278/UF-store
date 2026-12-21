@@ -646,3 +646,6 @@ footer .logo .lg{width:40px;height:40px}
   .sc h5{font-size:12px}
   .sc .price{font-size:13px}
 }
+
+/* v10: email code box */
+.vcode{text-align:center;font-size:28px!important;font-weight:800;letter-spacing:12px;padding:14px 10px!important}
