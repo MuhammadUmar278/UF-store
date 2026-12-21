@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
 <div id="prog"></div>
@@ -168,7 +168,16 @@
   <input id="aP" name="password" type="password" placeholder="Password (min 6 characters)" autocomplete="current-password" required>
   <button class="btn" type="submit">Continue</button>
   </form>
-  <p style="margin-top:12px"><span class="link" id="aS" onclick="toggleAuth()">Don't have an account? Create one</span><br><span class="link" onclick="resetPass()">Forgot password?</span><br><span class="link" onclick="resendVerify()">Resend verification email</span></p>
+  <p style="margin-top:12px"><span class="link" id="aS" onclick="toggleAuth()">Don't have an account? Create one</span><br><span class="link" onclick="resetPass()">Forgot password?</span><br><span class="link" onclick="resendVerify()">Resend verification code / email</span></p>
+</div></div>
+
+<div class="modal" id="mVerify"><div class="box">
+  <span class="x" onclick="cl('mVerify')">&times;</span>
+  <h3>📧 Verify your email</h3>
+  <p class="muted" id="vTxt"></p>
+  <input id="vCode" class="vcode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="------" aria-label="6-digit verification code" onkeydown="if(event.key==='Enter'){checkCode()}">
+  <button class="btn" id="vBtn" onclick="checkCode()">Verify</button>
+  <p style="margin-top:12px"><span class="link" onclick="resendCode()">Resend code</span> <small class="muted">&bull; the code is valid for 10 minutes. Check Inbox and Spam.</small></p>
 </div></div>
 
 <div class="modal" id="mProduct"><div class="box pd">
@@ -294,7 +303,7 @@
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
-<script defer src="script.js?v=9"></script>
+<script defer src="script.js?v=10"></script>
 <script defer src="uf-ai-widget.js?v=2"></script>
 </body>
 </html>
